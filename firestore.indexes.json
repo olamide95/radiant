@@ -1,0 +1,6 @@
+{
+  "indexes": [
+    { "collectionGroup": "gallery", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "album", "order": "ASCENDING" }, { "fieldPath": "createdAt", "order": "DESCENDING" } ] }
+  ],
+  "fieldOverrides": []
+}

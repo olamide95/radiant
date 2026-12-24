@@ -1,0 +1,84 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function small() { return request.resource.data.size() < 40; }
+
+    match /admins/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Fellowship applications: one per user, keyed by uid
+    match /applications/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.age is int
+        && request.resource.data.age >= 12 && request.resource.data.age <= 19
+        && (request.resource.data.age >= 18 || request.resource.data.parentConsent == true)
+        && request.resource.data.conductAgreement == true
+        && request.resource.data.privacyAcknowledged == true
+        && small();
+      // applicant may only withdraw
+      allow update: if isAdmin() || (isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status == 'withdrawn');
+      allow delete: if isAdmin();
+    }
+
+    // Student-maintained profile details
+    match /students/{uid} {
+      allow read, write: if isOwner(uid) || isAdmin();
+    }
+
+    // Enrolled fellow record: attendance, stage, certificate (staff-managed)
+    match /fellows/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /cohorts/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /submissions/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'submitted'
+        && exists(/databases/$(database)/documents/fellows/$(request.auth.uid));
+      allow update: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid
+        && resource.data.status == 'needs_revision'
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'status', 'updatedAt']));
+      allow delete: if isAdmin();
+    }
+
+    match /announcements/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /gallery/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Public forms: anyone may submit, only staff can read
+    match /{box}/{id} {
+      allow create: if box in ['enquiries', 'volunteers', 'partners', 'pledges', 'shineRegistrations']
+        && request.resource.data.status == 'new' && small();
+      allow read, update, delete: if box in ['enquiries', 'volunteers', 'partners', 'pledges', 'shineRegistrations'] && isAdmin();
+    }
+  }
+}
