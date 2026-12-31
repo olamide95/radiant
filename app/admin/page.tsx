@@ -3,24 +3,28 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { signOut } from "firebase/auth";
 import { collection, getDocs } from "firebase/firestore";
-import { BookOpen, CalendarRange, ClipboardList, Image as ImageIcon, Inbox as InboxIcon, LayoutDashboard, LogOut, Megaphone, Settings as Cog, Users } from "lucide-react";
+import { BookOpen, CalendarRange, ClipboardCheck, ClipboardList, Video, Image as ImageIcon, Inbox as InboxIcon, LayoutDashboard, LogOut, Megaphone, Settings as Cog, Users } from "lucide-react";
 import AuthForm from "@/components/AuthForm";
 import { Logo } from "@/components/Logo";
 import Applications from "@/components/admin/Applications";
 import Cohorts from "@/components/admin/Cohorts";
 import Fellows from "@/components/admin/Fellows";
 import Submissions from "@/components/admin/Submissions";
+import Classes from "@/components/admin/Classes";
+import Assignments from "@/components/admin/Assignments";
 import Inbox from "@/components/admin/Inbox";
 import { Announcements, Gallery, Settings } from "@/components/admin/Content";
 import { auth, db } from "@/lib/firebase";
 import { useAuth } from "@/lib/auth";
-import { APP_STATUSES, type Application, type Cohort, type Fellow, type Submission } from "@/lib/types";
+import { APP_STATUSES, type Application, type Assignment, type Cohort, type Fellow, type LiveClass, type Submission } from "@/lib/types";
 
 const tabs = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "applications", label: "Applications", icon: ClipboardList },
   { id: "cohorts", label: "Cohorts", icon: CalendarRange },
   { id: "fellows", label: "Fellows & attendance", icon: Users },
+  { id: "classes", label: "Live classes", icon: Video },
+  { id: "assignments", label: "Assignments", icon: ClipboardCheck },
   { id: "submissions", label: "Submissions", icon: BookOpen },
   { id: "announcements", label: "Announcements", icon: Megaphone },
   { id: "inbox", label: "Inbox", icon: InboxIcon },
@@ -36,11 +40,15 @@ export default function Admin() {
   const [cohorts, setCohorts] = useState<Cohort[]>([]);
   const [fellows, setFellows] = useState<Fellow[]>([]);
   const [subs, setSubs] = useState<Submission[]>([]);
+  const [classes, setClasses] = useState<LiveClass[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
 
   const load = useCallback(async () => {
     if (!isAdmin) return;
     const d = db();
-    const [a, c, f, s] = await Promise.all(["applications", "cohorts", "fellows", "submissions"].map((n) => getDocs(collection(d, n))));
+    const [a, c, f, s, lc, as] = await Promise.all(["applications", "cohorts", "fellows", "submissions", "liveClasses", "assignments"].map((n) => getDocs(collection(d, n))));
+    setClasses(lc.docs.map((x) => ({ ...x.data(), id: x.id }) as LiveClass));
+    setAssignments(as.docs.map((x) => ({ ...x.data(), id: x.id }) as Assignment));
     setApps(a.docs.map((x) => x.data() as Application).sort((x, y) => String(y.createdAt && (y.createdAt as { seconds: number }).seconds).localeCompare(String(x.createdAt && (x.createdAt as { seconds: number }).seconds))));
     setCohorts(c.docs.map((x) => ({ id: x.id, ...x.data() }) as Cohort));
     setFellows(f.docs.map((x) => x.data() as Fellow));
@@ -82,6 +90,8 @@ export default function Admin() {
           {tab === "applications" && <Applications apps={apps} cohorts={cohorts} reload={load} />}
           {tab === "cohorts" && <Cohorts cohorts={cohorts} fellows={fellows} reload={load} />}
           {tab === "fellows" && <Fellows fellows={fellows} cohorts={cohorts} reload={load} />}
+          {tab === "classes" && <Classes classes={classes} cohorts={cohorts} fellows={fellows} reload={load} />}
+          {tab === "assignments" && <Assignments items={assignments} cohorts={cohorts} classes={classes} fellows={fellows} subs={subs} reload={load} openSubs={() => setTab("submissions")} />}
           {tab === "submissions" && <Submissions subs={subs} cohorts={cohorts} reload={load} />}
           {tab === "announcements" && <Announcements cohorts={cohorts} />}
           {tab === "inbox" && <Inbox />}

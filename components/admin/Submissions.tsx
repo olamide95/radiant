@@ -38,7 +38,7 @@ function Review({ s, reload }: { s: Submission; reload: () => void }) {
   return (
     <div className="card p-5">
       <div className="flex items-start justify-between gap-3">
-        <div><p className="font-semibold text-night">{s.fullName}</p><p className="text-xs text-mute">Module {s.module} · {s.kind} · {fmtDate(s.createdAt)}</p></div>
+        <div><p className="font-semibold text-night">{s.fullName}</p><p className="text-xs text-mute">{s.assignmentTitle ? <>Assignment: <strong className="text-ink">{s.assignmentTitle}</strong> · </> : null}Module {s.module} · {s.kind} · {fmtDate(s.createdAt)}</p></div>
         <span className="rounded-full bg-cream px-2.5 py-1 text-xs font-semibold text-mute">{s.status}</span>
       </div>
       {s.text && <p className="mt-3 max-h-56 overflow-y-auto whitespace-pre-line rounded-xl bg-cream p-3 text-sm text-ink">{s.text}</p>}

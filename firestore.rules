@@ -5,6 +5,9 @@ service cloud.firestore {
     function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
     function small() { return request.resource.data.size() < 40; }
+    function isFellow() { return signedIn() && exists(/databases/$(database)/documents/fellows/$(request.auth.uid)); }
+    function fellowCohort() { return get(/databases/$(database)/documents/fellows/$(request.auth.uid)).data.cohortId; }
+    function forMyCohort() { return resource.data.cohortId == 'all' || resource.data.cohortId == fellowCohort(); }
 
     match /admins/{uid} {
       allow read: if isOwner(uid) || isAdmin();
@@ -62,6 +65,26 @@ service cloud.firestore {
         && request.resource.data.status == 'submitted'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'status', 'updatedAt']));
       allow delete: if isAdmin();
+    }
+
+    // Live classes: fellows see their cohort's classes (and "all"); staff manage them
+    match /liveClasses/{id} {
+      allow read: if isAdmin() || (isFellow() && forMyCohort());
+      allow write: if isAdmin();
+      // Time in the room, written by the fellow's own browser
+      match /attendance/{uid} {
+        allow read: if isAdmin() || isOwner(uid);
+        allow create, update: if isOwner(uid) && isFellow()
+          && request.resource.data.uid == uid
+          && request.resource.data.keys().hasOnly(['uid', 'fullName', 'firstJoinedAt', 'lastJoinAt', 'leftAt', 'minutes', 'joins'])
+          && request.resource.data.minutes is number && request.resource.data.minutes < 1000;
+        allow delete: if isAdmin();
+      }
+    }
+
+    match /assignments/{id} {
+      allow read: if isAdmin() || (isFellow() && forMyCohort());
+      allow write: if isAdmin();
     }
 
     match /announcements/{id} {

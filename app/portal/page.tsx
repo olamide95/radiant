@@ -4,14 +4,15 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { signOut } from "firebase/auth";
 import { addDoc, collection, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { Award, Bell, BookOpen, CalendarDays, Check, CheckCircle2, Circle, FileUp, Loader2, LogOut, UserRound, Video } from "lucide-react";
+import { Award, Bell, BookOpen, CalendarDays, Check, CheckCircle2, Circle, ClipboardCheck, FileUp, Loader2, LogOut, PlayCircle, Radio, UserRound, Video } from "lucide-react";
 import AuthForm from "@/components/AuthForm";
 import { auth, db, storage } from "@/lib/firebase";
 import { fmtDate, useAuth } from "@/lib/auth";
 import { discoverMe } from "@/lib/content";
-import { statusMeta, type Application, type Cohort, type Fellow, type StudentProfile, type Submission } from "@/lib/types";
+import { statusMeta, type Application, type Assignment, type Cohort, type Fellow, type LiveClass, type StudentProfile, type Submission } from "@/lib/types";
+import { classWindow, countdown, fmtWhen } from "@/lib/live";
 
-type Tab = "overview" | "sessions" | "work" | "details" | "news";
+type Tab = "overview" | "classes" | "assignments" | "sessions" | "work" | "details" | "news";
 
 export default function Portal() {
   const { user, isAdmin, loading } = useAuth();
@@ -20,6 +21,8 @@ export default function Portal() {
   const [cohort, setCohort] = useState<Cohort | null>(null);
   const [subs, setSubs] = useState<Submission[]>([]);
   const [news, setNews] = useState<{ id: string; title: string; body: string; createdAt?: unknown }[]>([]);
+  const [classes, setClasses] = useState<LiveClass[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab>("overview");
 
@@ -34,6 +37,15 @@ export default function Portal() {
     if (fv?.cohortId) {
       const c = await getDoc(doc(d, "cohorts", fv.cohortId)).catch(() => null);
       setCohort(c?.exists() ? ({ id: c.id, ...c.data() } as Cohort) : null);
+    }
+    if (fv) {
+      const mine = async (name: string) => {
+        const snaps = await Promise.all([...new Set([fv.cohortId, "all"].filter(Boolean))].map((c) => getDocs(query(collection(d, name), where("cohortId", "==", c))).catch(() => null)));
+        return snaps.flatMap((sn) => (sn ? sn.docs.map((x) => ({ ...x.data(), id: x.id })) : []));
+      };
+      const [lc, as] = await Promise.all([mine("liveClasses"), mine("assignments")]);
+      setClasses((lc as LiveClass[]).sort((a, b) => a.startsAt.localeCompare(b.startsAt)));
+      setAssignments(as as Assignment[]);
     }
     const s = await getDocs(query(collection(d, "submissions"), where("uid", "==", user.uid))).catch(() => null);
     setSubs(s ? s.docs.map((x) => ({ id: x.id, ...(x.data() as Submission) })) : []);
@@ -51,7 +63,9 @@ export default function Portal() {
   const first = (app?.fullName ?? user.displayName ?? "there").split(" ")[0];
   const tabs: { id: Tab; label: string; icon: typeof Circle; show: boolean }[] = [
     { id: "overview", label: "Overview", icon: Circle, show: true },
-    { id: "sessions", label: "Sessions", icon: CalendarDays, show: !!fellow },
+    { id: "classes", label: "Live classes", icon: Video, show: !!fellow },
+    { id: "assignments", label: "Assignments", icon: ClipboardCheck, show: !!fellow },
+    { id: "sessions", label: "Modules", icon: CalendarDays, show: !!fellow },
     { id: "work", label: "My work", icon: BookOpen, show: !!fellow },
     { id: "details", label: "My details", icon: UserRound, show: !!app },
     { id: "news", label: "Announcements", icon: Bell, show: !!fellow },
@@ -86,7 +100,9 @@ export default function Portal() {
                 </button>
               ))}
             </div>
-            {tab === "overview" && <Overview app={app} fellow={fellow} cohort={cohort} subs={subs} go={setTab} />}
+            {tab === "overview" && <Overview app={app} fellow={fellow} cohort={cohort} subs={subs} go={setTab} next={classes.find((c) => classWindow(c).state !== "ended")} due={assignments.filter((a) => !subs.some((s) => s.assignmentId === a.id)).length} />}
+            {tab === "classes" && fellow && <Classes classes={classes} />}
+            {tab === "assignments" && fellow && <Assignments fellow={fellow} items={assignments} subs={subs} reload={load} />}
             {tab === "sessions" && fellow && <Sessions fellow={fellow} cohort={cohort} />}
             {tab === "work" && fellow && <Work fellow={fellow} subs={subs} reload={load} />}
             {tab === "details" && <Details uid={user.uid} />}
@@ -98,7 +114,7 @@ export default function Portal() {
   );
 }
 
-function Overview({ app, fellow, cohort, subs, go }: { app: Application; fellow: Fellow | null; cohort: Cohort | null; subs: Submission[]; go: (t: Tab) => void }) {
+function Overview({ app, fellow, cohort, subs, go, next, due }: { app: Application; fellow: Fellow | null; cohort: Cohort | null; subs: Submission[]; go: (t: Tab) => void; next?: LiveClass; due: number }) {
   const flow = ["submitted", "under_review", "accepted", "enrolled", "graduated"];
   const current = fellow?.stage === "graduated" ? "graduated" : fellow ? "enrolled" : app.status;
   const idx = Math.max(0, flow.indexOf(current === "interview" ? "under_review" : current));
@@ -138,6 +154,13 @@ function Overview({ app, fellow, cohort, subs, go }: { app: Application; fellow:
 
       {fellow ? (
         <div className="space-y-5">
+          {next && <NextClass c={next} />}
+          {due > 0 && (
+            <button onClick={() => go("assignments")} className="card flex w-full items-center gap-4 p-5 text-left hover:shadow-lg">
+              <span className="radiant-bg grid h-11 w-11 shrink-0 place-items-center rounded-full text-white"><ClipboardCheck className="h-5 w-5" /></span>
+              <span><span className="block font-semibold text-night">{due} assignment{due > 1 ? "s" : ""} to do</span><span className="text-sm text-mute">Open your assignments</span></span>
+            </button>
+          )}
           <div className="grain relative overflow-hidden rounded-[1.25rem] bg-night p-7 text-white">
             <p className="text-sm text-white/60">Modules attended</p>
             <p className="display mt-1 text-6xl">{attended}<span className="text-2xl text-white/40"> / 8</span></p>
@@ -167,6 +190,139 @@ function Overview({ app, fellow, cohort, subs, go }: { app: Application; fellow:
         </div>
       )}
     </div>
+  );
+}
+
+function NextClass({ c }: { c: LiveClass }) {
+  const w = classWindow(c);
+  return (
+    <div className="radiant-bg relative overflow-hidden rounded-[1.25rem] p-6 text-white">
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/80">{w.state === "live" ? <><Radio className="h-3.5 w-3.5" /> Live now</> : "Next live class"}</p>
+      <p className="display mt-2 text-2xl">{c.title}</p>
+      <p className="mt-1 text-sm text-white/85">{fmtWhen(c.startsAt)}{w.canJoin ? "" : ` · ${countdown(w.start - Date.now())}`}</p>
+      <Link href={`/live/${c.id}`} className="mt-4 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-night"><Video className="h-4 w-4" /> {w.canJoin ? "Join class" : "Open class page"}</Link>
+    </div>
+  );
+}
+
+function Classes({ classes }: { classes: LiveClass[] }) {
+  const now = Date.now();
+  const upcoming = classes.filter((c) => classWindow(c, now).state !== "ended");
+  const past = classes.filter((c) => classWindow(c, now).state === "ended").reverse();
+  if (!classes.length) return <p className="card p-6 text-sm text-mute">No live classes scheduled yet. When your facilitators schedule one, it appears here with a Join button.</p>;
+  return (
+    <div className="space-y-8">
+      <div className="space-y-3">
+        <p className="display text-2xl text-night">Upcoming</p>
+        {!upcoming.length && <p className="card p-6 text-sm text-mute">Nothing coming up right now.</p>}
+        {upcoming.map((c) => {
+          const w = classWindow(c, now);
+          return (
+            <div key={c.id} className="card grid gap-4 p-5 md:grid-cols-[1fr_auto] md:items-center">
+              <div>
+                <div className="flex flex-wrap gap-2">
+                  {w.state === "live" && <span className="flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-700"><Radio className="h-3 w-3" /> Live now</span>}
+                  {c.module ? <span className="rounded-full bg-blush px-2.5 py-0.5 text-xs font-semibold text-flame">Module {c.module}</span> : null}
+                </div>
+                <p className="display mt-2 text-xl text-night">{c.title}</p>
+                <p className="text-sm text-mute">{fmtWhen(c.startsAt)} · {c.durationMin} min{c.facilitator ? ` · ${c.facilitator}` : ""}</p>
+                {c.description && <p className="mt-2 line-clamp-2 text-sm text-ink">{c.description}</p>}
+              </div>
+              <Link href={`/live/${c.id}`} className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold ${w.canJoin ? "radiant-bg text-white" : "border border-line bg-white text-ink"}`}><Video className="h-4 w-4" /> {w.canJoin ? "Join class" : countdown(w.start - now)}</Link>
+            </div>
+          );
+        })}
+      </div>
+      {!!past.length && (
+        <div className="space-y-3">
+          <p className="display text-2xl text-night">Past classes</p>
+          {past.map((c) => (
+            <div key={c.id} className="card flex flex-wrap items-center justify-between gap-3 p-5">
+              <div><p className="font-semibold text-night">{c.title}</p><p className="text-sm text-mute">{fmtWhen(c.startsAt)}</p></div>
+              <div className="flex flex-wrap gap-2">
+                {c.materials?.map((m) => <a key={m.url} href={m.url} target="_blank" rel="noreferrer" className="rounded-full border border-line px-4 py-2 text-xs font-semibold">{m.name}</a>)}
+                {c.recordingUrl ? <a href={c.recordingUrl} target="_blank" rel="noreferrer" className="radiant-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white"><PlayCircle className="h-3.5 w-3.5" /> Recording</a> : <span className="text-xs text-mute">No recording</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Assignments({ fellow, items, subs, reload }: { fellow: Fellow; items: Assignment[]; subs: Submission[]; reload: () => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const today = new Date().toISOString().slice(0, 10);
+  const latest = (a: Assignment) => subs.filter((s) => s.assignmentId === a.id).sort((x, y) => (((y.createdAt as { seconds?: number })?.seconds ?? 0) - ((x.createdAt as { seconds?: number })?.seconds ?? 0)))[0];
+  const sorted = [...items].sort((a, b) => {
+    const da = latest(a) ? 1 : 0, dbb = latest(b) ? 1 : 0;
+    return da - dbb || (a.dueDate ?? "9").localeCompare(b.dueDate ?? "9");
+  });
+  if (!items.length) return <p className="card p-6 text-sm text-mute">No assignments yet. Work your facilitators set will appear here.</p>;
+  return (
+    <div className="space-y-3">
+      {sorted.map((a) => {
+        const s = latest(a);
+        const overdue = !s && a.dueDate && a.dueDate < today;
+        const badge = s ? (s.status === "reviewed" ? ["Reviewed", "bg-emerald-100 text-emerald-800"] : s.status === "needs_revision" ? ["Needs revision", "bg-amber-100 text-amber-800"] : ["Submitted", "bg-slate-100 text-slate-700"]) : overdue ? ["Overdue", "bg-rose-100 text-rose-700"] : ["To do", "bg-blush text-flame"];
+        const isOpen = open === a.id;
+        return (
+          <div key={a.id} className="card overflow-hidden">
+            <button onClick={() => setOpen(isOpen ? null : a.id)} className="flex w-full flex-wrap items-center justify-between gap-3 p-5 text-left">
+              <div>
+                <p className="font-semibold text-night">{a.title}</p>
+                <p className="text-sm text-mute">{a.module ? `Module ${a.module} · ` : ""}{a.dueDate ? `Due ${fmtDate(a.dueDate)}` : "No due date"}</p>
+              </div>
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${badge[1]}`}>{badge[0]}</span>
+            </button>
+            {isOpen && (
+              <div className="border-t border-line p-5">
+                <p className="whitespace-pre-line text-sm text-ink">{a.instructions}</p>
+                {a.attachmentUrl && <a href={a.attachmentUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-flame underline"><FileUp className="h-4 w-4" /> {a.attachmentName ?? "Worksheet"}</a>}
+                {s ? <div className="mt-5"><SubCard s={s} onResubmit={async (x, t) => { if (!x.id) return; await updateDoc(doc(db(), "submissions", x.id), { text: t, status: "submitted", updatedAt: serverTimestamp() }); reload(); }} /></div>
+                  : <AnswerForm fellow={fellow} a={a} done={() => { setOpen(null); reload(); }} />}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function AnswerForm({ fellow, a, done }: { fellow: Fellow; a: Assignment; done: () => void }) {
+  const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!text.trim() && !file) return setMsg("Write your answer or attach a file.");
+    if (file && file.size > 10 * 1024 * 1024) return setMsg("Files must be under 10 MB.");
+    setBusy(true); setMsg("");
+    try {
+      let fileUrl: string | null = null;
+      if (file) {
+        const r = ref(storage(), `submissions/${fellow.uid}/${Date.now()}-${file.name.replace(/[^\w.\-]/g, "_")}`);
+        await uploadBytes(r, file);
+        fileUrl = await getDownloadURL(r);
+      }
+      const s: Submission = { uid: fellow.uid, fullName: fellow.fullName, cohortId: fellow.cohortId, module: a.module ?? 0, kind: "assignment", assignmentId: a.id, assignmentTitle: a.title, text: text.trim(), fileUrl, fileName: file?.name ?? null, status: "submitted", createdAt: serverTimestamp() };
+      await addDoc(collection(db(), "submissions"), s);
+      done();
+    } catch (e) { setMsg(e instanceof Error ? e.message : "Couldn't submit."); setBusy(false); }
+  }
+  return (
+    <form onSubmit={submit} className="mt-5 space-y-3">
+      <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} className="field" placeholder="Write your answer here…" />
+      <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-line p-4 text-sm text-mute hover:border-ember">
+        <FileUp className="h-5 w-5 text-ember" /> {file ? file.name : "Attach a photo of your work, PDF or document (optional, max 10 MB)"}
+        <input type="file" accept="image/*,.pdf,.doc,.docx,.ppt,.pptx" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      </label>
+      {msg && <p className="text-sm text-flame">{msg}</p>}
+      <button disabled={busy} className="radiant-bg flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white disabled:opacity-60">{busy && <Loader2 className="h-4 w-4 animate-spin" />} Hand in</button>
+    </form>
   );
 }
 
@@ -271,7 +427,7 @@ function SubCard({ s, onResubmit }: { s: Submission; onResubmit: (s: Submission,
   return (
     <div className="card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold text-night">Module {s.module} · {kinds.find((k) => k.id === s.kind)?.label}</p>
+        <p className="font-semibold text-night">{s.assignmentTitle ? s.assignmentTitle : <>Module {s.module} · {kinds.find((k) => k.id === s.kind)?.label}</>}</p>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{s.status === "needs_revision" ? "Needs revision" : s.status[0].toUpperCase() + s.status.slice(1)}</span>
       </div>
       <p className="mt-1 text-xs text-mute">{fmtDate(s.createdAt)}</p>

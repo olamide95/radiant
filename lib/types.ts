@@ -55,7 +55,8 @@ export interface Cohort {
 
 export interface Submission {
   id?: string; uid: string; fullName: string; cohortId: string; module: number;
-  kind: "reflection" | "workbook" | "i-am" | "commitment" | "showcase";
+  kind: "reflection" | "workbook" | "i-am" | "commitment" | "showcase" | "assignment";
+  assignmentId?: string | null; assignmentTitle?: string | null;
   text: string; fileUrl?: string | null; fileName?: string | null;
   status: "submitted" | "reviewed" | "needs_revision"; feedback?: string;
   createdAt?: unknown;
@@ -65,4 +66,41 @@ export interface StudentProfile {
   uid: string; preferredName?: string; photoUrl?: string | null; dob?: string; address?: string;
   emergencyName?: string; emergencyPhone?: string; medicalNotes?: string;
   school?: string; classLevel?: string; interests?: string; deviceAccess?: string; updatedAt?: unknown;
+}
+
+/** A live online class held in the built-in video room (/live/[id]). */
+export interface LiveClass {
+  id: string;
+  title: string;
+  description?: string;
+  cohortId: string; // a cohort id, or "all" for every enrolled fellow
+  module?: number | null; // Discover Me module this class covers (used for attendance)
+  startsAt: string; // ISO date-time
+  durationMin: number;
+  facilitator?: string;
+  room: string; // unguessable room name
+  status: "scheduled" | "live" | "ended";
+  materials?: { name: string; url: string }[];
+  recordingUrl?: string;
+  attendanceSynced?: boolean;
+  createdAt?: unknown; updatedAt?: unknown;
+}
+
+export interface ClassAttendance {
+  uid: string; fullName: string;
+  firstJoinedAt: number; lastJoinAt: number; leftAt?: number | null;
+  minutes: number; joins: number;
+}
+
+/** Work set by facilitators; fellows answer it from the portal. */
+export interface Assignment {
+  id: string;
+  title: string;
+  instructions: string;
+  cohortId: string; // a cohort id, or "all"
+  module?: number | null;
+  classId?: string | null;
+  dueDate?: string; // YYYY-MM-DD
+  attachmentUrl?: string | null; attachmentName?: string | null;
+  createdAt?: unknown; updatedAt?: unknown;
 }

@@ -9,7 +9,7 @@ export const site = {
   email: "hello@radiantyouthintl.org", // TODO: confirm
   phone: "", // TODO: add WhatsApp / phone
   location: "Nigeria · online across Africa",
-  founder: "Grace Opeyemi Adeoye",
+  founder: "Opeyemi Grace Adeoye",
 };
 
 export const nav = [
@@ -35,7 +35,7 @@ export const nav = [
 export const mission =
   "We help teenagers discover who they are, grow in character and skill, and shine a light in their schools, homes and communities.";
 export const vision =
-  "A generation of confident, purposeful young Africans who know their worth and use their gifts to serve others.";
+  "To build a generation of confident and purposeful teenagers and young adults across the globe who know their worth, discover and maximise their God-given gifts, and use them to positively impact themselves, their communities, and the world.";
 
 export const values = [
   { t: "Identity", d: "Every teen is created with worth. We help them see it." },

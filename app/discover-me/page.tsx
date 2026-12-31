@@ -5,7 +5,6 @@ import { discoverMe as d } from "@/lib/content";
 export const metadata = { title: "Discover Me fellowship", description: "An identity mentorship fellowship for teenagers aged 12–19." };
 
 export default function DiscoverMe() {
-  const total = d.masterclass.segments.reduce((a, s) => a + s.m, 0);
   return (
     <>
       <PageHero eyebrow="Flagship fellowship · ages 12–19" title={<>Discover Me: <span className="radiant-text">who am I, really?</span></>} intro={`${d.strap}. A guided journey through eight live online modules that helps teens answer three questions: who am I, what do I value, and where am I going?`}>
@@ -45,13 +44,11 @@ export default function DiscoverMe() {
           </div>
           <div className="card overflow-hidden" data-anim>
             {d.masterclass.segments.map((s, n) => (
-              <div key={s.t} className="grid grid-cols-[3.5rem_1fr_auto] items-start gap-4 border-b border-line p-5 last:border-0">
+              <div key={s.t} className="grid grid-cols-[3.5rem_1fr] items-start gap-4 border-b border-line p-5 last:border-0">
                 <span className="display text-2xl text-flame">{String(n + 1).padStart(2, "0")}</span>
                 <div><p className="font-semibold text-night">{s.t}</p><p className="mt-0.5 text-sm text-mute">{s.d}</p></div>
-                <span className="rounded-full bg-cream px-3 py-1 text-xs font-semibold text-mute">{s.m} min</span>
               </div>
             ))}
-            <div className="flex justify-between bg-night px-5 py-4 text-sm text-white"><span>Total</span><span>{total} minutes</span></div>
           </div>
         </div>
       </section>

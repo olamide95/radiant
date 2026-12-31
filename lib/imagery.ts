@@ -6,7 +6,7 @@ export const imagery: Record<string, { src: string; caption: string }> = {
   heroDiscover: { src: "/photos/discover-me.jpg", caption: "Discover Me fellowship" },
   heroMentor: { src: "/photos/mentorship.jpg", caption: "Mentorship circle" },
   about: { src: "/photos/team.jpg", caption: "SHINE Conference 2026" },
-  founder: { src: "/photos/founder.jpg", caption: "Grace Opeyemi Adeoye" },
+  founder: { src: "/photos/founder.jpg", caption: "Opeyemi Grace Adeoye" },
   outreach: { src: "/photos/outreach.jpg", caption: "School outreach" },
   mentorship: { src: "/photos/mentorship.jpg", caption: "Mentorship" },
   community: { src: "/photos/community.jpg", caption: "Community outreach" },
